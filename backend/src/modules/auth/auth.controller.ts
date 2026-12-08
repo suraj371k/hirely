@@ -7,6 +7,9 @@ import { ACCESS_TOKEN_TTL_MS, REFRESH_TOKEN_TTL_MS } from './token.service.js';
 import { SendOtpDto } from './dto/sendOtpDto.js';
 import { VerifyOtpDto } from './dto/verifyOtpDto.js';
 import { Throttle } from '@nestjs/throttler';
+import { ForgotPasswordDto } from './dto/forgotPasswordDto.js';
+import { VerifyResetOtpDto } from './dto/verifyResetOtpDto.js';
+import { ResetPasswordDto } from './dto/resetPasswordDto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -85,6 +88,24 @@ export class AuthController {
     response.clearCookie('refresh_token', cookieOptions);
 
     return { message: 'Logged out' };
+  }
+
+  @Throttle({ default: { limit: 3 } })
+  @Post('forgot-password')
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Throttle({ default: { limit: 5 } })
+  @Post('verify-reset-otp')
+  verifyResetOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.authService.verifyResetOtp(dto);
+  }
+
+  @Throttle({ default: { limit: 5 } })
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @Get('me')

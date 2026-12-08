@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -16,8 +17,12 @@ import { MailService } from '../mail/mail.service.js';
 import { SendOtpDto } from './dto/sendOtpDto.js';
 import { VerifyOtpDto } from './dto/verifyOtpDto.js';
 import crypto from 'crypto';
+import { ForgotPasswordDto } from './dto/forgotPasswordDto.js';
+import { VerifyResetOtpDto } from './dto/verifyResetOtpDto.js';
+import { ResetPasswordDto } from './dto/resetPasswordDto.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 
@@ -28,6 +33,8 @@ export class AuthService {
     private readonly tokenService: TokenService,
     private readonly mail: MailService,
   ) {}
+
+  private readonly logger = new Logger(AuthService.name);
 
   private normalizeEmail(email: string) {
     return email.trim().toLowerCase();
@@ -238,5 +245,154 @@ export class AuthService {
 
     const { password: _omit, ...safeUser } = user;
     return safeUser;
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = this.normalizeEmail(dto.email);
+    const generic = {
+      message:
+        'If the email is registered, a password reset code has been sent.',
+    };
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) return generic;
+
+    const last = await this.prisma.passwordResetOtp.findFirst({
+      where: { userId: user.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (
+      last &&
+      Date.now() - last.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS
+    ) {
+      return generic;
+    }
+
+    const otp = this.generateRandom();
+
+    const otpHash = await bcrypt.hash(otp, 10);
+
+    await this.prisma.$transaction([
+      this.prisma.passwordResetOtp.deleteMany({
+        where: { userId: user.id, consumedAt: null },
+      }),
+      this.prisma.passwordResetOtp.create({
+        data: {
+          userId: user.id,
+          otpHash,
+          expiresAt: new Date(Date.now() + OTP_TTL_MS),
+        },
+      }),
+    ]);
+
+    try {
+      await this.mail.sendOtp(email, otp);
+    } catch (err) {
+      // Don't surface this to the client, or you reintroduce enumeration
+      this.logger.error(`Failed to send reset OTP to user ${user.id}`, err);
+    }
+
+    return generic;
+  }
+
+  async verifyResetOtp(dto: VerifyResetOtpDto) {
+    const email = this.normalizeEmail(dto.email);
+    const invalid = new BadRequestException('Invalid or expired code');
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) throw invalid;
+
+    const record = await this.prisma.passwordResetOtp.findFirst({
+      where: {
+        userId: user.id,
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!record) throw invalid;
+
+    // Count the attempt BEFORE comparing, so parallel guesses can't dodge the limit
+    const updated = await this.prisma.passwordResetOtp.update({
+      where: { id: record.id },
+      data: { attempts: { increment: 1 } },
+    });
+    if (updated.attempts > MAX_OTP_ATTEMPTS) throw invalid;
+
+    const ok = await bcrypt.compare(dto.otp, record.otpHash);
+    if (!ok) throw invalid;
+
+    // Raw token goes to the client; only its hash is stored (same as refresh tokens)
+    const resetToken = crypto.randomBytes(32).toString('hex');
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        // consumedAt: null guard means one OTP can only ever mint one token
+        const consumed = await tx.passwordResetOtp.updateMany({
+          where: { id: record.id, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+        if (consumed.count === 0) throw invalid;
+
+        // Only the newest token should be usable
+        await tx.passwordResetToken.deleteMany({
+          where: { userId: user.id, usedAt: null },
+        });
+        await tx.passwordResetToken.create({
+          data: {
+            userId: user.id,
+            tokenHash: this.tokenService.hashToken(resetToken),
+            expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+          },
+        });
+      },
+      { maxWait: 10_000, timeout: 15_000 },
+    );
+
+    return { resetToken };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const invalid = new BadRequestException('Invalid or expired reset token');
+
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: this.tokenService.hashToken(dto.token) },
+    });
+    if (!record || record.usedAt || record.expiresAt < new Date()) {
+      throw invalid;
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        // usedAt: null guard stops the same token being replayed in parallel
+        const used = await tx.passwordResetToken.updateMany({
+          where: { id: record.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        if (used.count === 0) throw invalid;
+
+        await tx.user.update({
+          where: { id: record.userId },
+          data: { password: hashedPassword },
+        });
+
+        // Kill every existing session: whoever knew the old password is logged out
+        await tx.refreshToken.updateMany({
+          where: { userId: record.userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+
+        // Any other outstanding reset codes are now void
+        await tx.passwordResetOtp.updateMany({
+          where: { userId: record.userId, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+      },
+      { maxWait: 10_000, timeout: 15_000 },
+    );
+
+    return { message: 'Password reset successful. Please log in.' };
   }
 }
