@@ -1,0 +1,219 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Enums
+
+enum AuthType {
+  Google
+  Email
+}
+
+enum UserType {
+  CANDIDATE
+  COMPANY
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  INTERVIEWER
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+enum LinkType {
+  GITHUB
+  LINKEDIN
+  PORTFOLIO
+}
+
+enum WorkMode {
+  HYBRID
+  REMOTE
+  ONSITE
+}
+
+// Auth & Users
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String
+  email           String    @unique // always lowercase + trim before saving
+  password        String?
+  authType        AuthType  @default(Email)
+  type            UserType  @default(CANDIDATE)
+  avatarUrl       String?
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  candidateProfile    CandidateProfile?
+  resumes             Resume[]
+  refreshTokens       RefreshToken[]
+  emailVerifications  EmailVerificationToken[]
+  passwordResetOtps   PasswordResetOtp[]
+  passwordResetTokens PasswordResetToken[]
+  memberships         Membership[]
+  invitesSent         Invite[]                 @relation("InvitedBy")
+}
+
+// Candidate-only data (exists only for users with type = CANDIDATE)
+
+model CandidateProfile {
+  id                String     @id @default(uuid()) @db.Uuid
+  userId            String     @unique @db.Uuid
+  headline          String?
+  phone             String? // store in E.164 format, e.g. +919876543210
+  location          String?
+  skills            String[]   @default([])
+  preferredModes    WorkMode[] @default([])
+  expectedSalaryMin Int?
+  expectedSalaryMax Int?
+  salaryCurrency    String?    @default("INR")
+  noticePeriodDays  Int?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  links CandidateLink[]
+}
+
+model CandidateLink {
+  id        String   @id @default(uuid()) @db.Uuid
+  profileId String   @db.Uuid
+  type      LinkType
+  url       String
+  createdAt DateTime @default(now())
+
+  profile CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, type])
+}
+
+model Resume {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  fileName   String
+  storageKey String // path/key in S3 or similar, never a public URL
+  mimeType   String
+  sizeBytes  Int
+  isDefault  Boolean   @default(false)
+  deletedAt  DateTime? // soft delete so past applications keep their resume
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  tokenHash String    @unique
+  userId    String    @db.Uuid
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  otpHash    String
+  userId     String    @db.Uuid
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetOtp {
+  id         String    @id @default(uuid()) @db.Uuid
+  otpHash    String
+  userId     String    @db.Uuid
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  tokenHash String    @unique
+  userId    String    @db.Uuid
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Organizations (multi-tenancy)
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique // lowercase, URL-safe
+  logoUrl   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members Membership[]
+  invites Invite[]
+}
+
+model Membership {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  organizationId String   @db.Uuid
+  role           OrgRole  @default(INTERVIEWER)
+  createdAt      DateTime @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model Invite {
+  id             String       @id @default(uuid()) @db.Uuid
+  email          String // lowercase + trim before saving
+  role           OrgRole      @default(INTERVIEWER)
+  tokenHash      String       @unique
+  status         InviteStatus @default(PENDING)
+  organizationId String       @db.Uuid
+  invitedById    String?      @db.Uuid
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User?        @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([email])
+  @@index([invitedById])
+}
