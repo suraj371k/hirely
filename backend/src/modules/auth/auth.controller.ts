@@ -56,14 +56,16 @@ export class AuthController {
       await this.authService.verifyOtp(verifyOtpDto);
     this.setAuthCookies(response, accessToken, refreshToken);
 
-    return { user };
+    return { user, redirectTo: await this.authService.getPostAuthRedirect(user) };
   }
 
+  @Throttle({ default: { limit: 10 } })
   @Post('signup')
   signupUser(@Body() signupDto: SignupDto) {
     return this.authService.signup(signupDto);
   }
 
+  @Throttle({ default: { limit: 10 } })
   @Post('login')
   async login(
     @Body() loginDto: LoginDto,
@@ -73,7 +75,7 @@ export class AuthController {
       await this.authService.login(loginDto);
     this.setAuthCookies(response, accessToken, refreshToken);
 
-    return { user };
+    return { user, redirectTo: await this.authService.getPostAuthRedirect(user) };
   }
 
   @Post('logout')
@@ -88,6 +90,20 @@ export class AuthController {
     response.clearCookie('refresh_token', cookieOptions);
 
     return { message: 'Logged out' };
+  }
+
+  @Throttle({ default: { limit: 10 } })
+  @Post('refresh')
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const { accessToken, refreshToken, user } = await this.authService.refresh(
+      request.cookies?.refresh_token,
+    );
+    this.setAuthCookies(response, accessToken, refreshToken);
+
+    return { user };
   }
 
   @Throttle({ default: { limit: 3 } })

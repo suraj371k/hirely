@@ -1,6 +1,7 @@
 import { apiClient } from "@/lib/apiClient";
 import {
   AuthResponse,
+  AuthUser,
   ForgotPasswordInput,
   LoginInput,
   MessageResponse,
@@ -18,6 +19,16 @@ export const signup = async (data: SignupInput): Promise<SignupResponse> => {
 
 export const login = async (data: LoginInput): Promise<AuthResponse> => {
   const res = await apiClient.post("/auth/login", data);
+  return res.data;
+};
+
+export const getCurrentUser = async (): Promise<AuthUser> => {
+  const res = await apiClient.get("/auth/me");
+  return res.data;
+};
+
+export const logout = async (): Promise<MessageResponse> => {
+  const res = await apiClient.post("/auth/logout");
   return res.data;
 };
 

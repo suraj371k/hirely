@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { RequestMethod } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
@@ -13,6 +13,16 @@ async function bootstrap() {
   if (!frontendOrigin) {
     throw new Error('FRONTEND_ORIGIN must be set in production');
   }
+
+  // Validate every DTO (class-validator): strip unknown fields, reject extras,
+  // and convert plain JSON/query values into DTO instances and declared types.
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
 
   app.use(cookieParser());
 

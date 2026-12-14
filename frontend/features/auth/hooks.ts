@@ -1,8 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import {
   forgotPassword,
+  getCurrentUser,
   login,
+  logout,
   resetPassword,
   sendOtp,
   signup,
@@ -13,8 +15,9 @@ import { useRouter } from "next/navigation";
 
 const authKey = ["me"];
 
-// Where to send the user once they're logged in (after login or email verification).
-// Change this to your dashboard / onboarding route when it exists.
+// Fallback if the backend doesn't send a redirect. The backend normally decides:
+// employers without an organization go to /create-organization.
+// Change this to your dashboard route when it exists.
 const POST_AUTH_REDIRECT = "/";
 
 export function useSignup() {
@@ -29,6 +32,30 @@ export function useSignup() {
   });
 }
 
+// The logged-in user (GET /auth/me). Errors with a 401 when not logged in.
+export function useCurrentUser() {
+  return useQuery({
+    queryKey: authKey,
+    queryFn: getCurrentUser,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+export function useLogout() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  return useMutation({
+    mutationFn: logout,
+    // Leave even if the request fails, so the user is never stuck on a page
+    onSettled: () => {
+      queryClient.clear();
+      router.replace("/login");
+    },
+  });
+}
+
 export function useLogin() {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -37,7 +64,7 @@ export function useLogin() {
     mutationFn: login,
     onSuccess: (data) => {
       queryClient.setQueryData(authKey, data.user);
-      router.replace(POST_AUTH_REDIRECT);
+      router.replace(data.redirectTo ?? POST_AUTH_REDIRECT);
     },
     onError: async (error, variables) => {
       if (isAxiosError(error) && error.response?.status === 403) {
@@ -61,7 +88,7 @@ export function useVerifySignupOtp() {
       // The backend has already set the auth cookies; cache the user so the
       // rest of the app sees them as logged in without another round trip.
       queryClient.setQueryData(authKey, data.user);
-      router.replace(POST_AUTH_REDIRECT);
+      router.replace(data.redirectTo ?? POST_AUTH_REDIRECT);
     },
   });
 }

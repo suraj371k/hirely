@@ -5,6 +5,7 @@ export const SignupSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters"),
   email: z.email("Please enter a valid email address"),
   password: z.string().min(8, "Password must be at least 8 characters"),
+  role: z.enum(["CANDIDATE", "COMPANY"], "Please select a role"),
 });
 
 export type SignupInput = z.infer<typeof SignupSchema>;
@@ -72,8 +73,9 @@ export const AuthUserSchema = z.object({
 
 export type AuthUser = z.infer<typeof AuthUserSchema>;
 
-// POST /auth/login and POST /auth/verify-otp -> { user } (tokens are in httpOnly cookies)
-export type AuthResponse = { user: AuthUser };
+// POST /auth/login and POST /auth/verify-otp -> { user, redirectTo } (tokens are in httpOnly cookies)
+// redirectTo is decided by the backend: "/create-organization" for employers without an org, otherwise "/"
+export type AuthResponse = { user: AuthUser; redirectTo: string };
 
 // POST /auth/signup -> { message, email }
 export type SignupResponse = { message: string; email: string };

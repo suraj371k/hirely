@@ -43,6 +43,66 @@ enum WorkMode {
   ONSITE
 }
 
+enum Department {
+  ENGINEERING
+  PRODUCT
+  DESIGN
+  DATA
+  MARKETING
+  SALES
+  HR
+  FINANCE
+  OPERATIONS
+  SUPPORT
+  OTHER
+}
+
+enum EmploymentType {
+  FULL_TIME
+  INTERNSHIP
+  PART_TIME
+  CONTRACT
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum SalaryPeriod {
+  YEAR
+  MONTH
+}
+
+// Requirements (AI screening)
+
+enum RequirementType {
+  MUST_HAVE
+  NICE_TO_HAVE
+}
+
+enum RequirementImportance {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+// Application form
+
+enum ScreeningQuestionType {
+  TEXT
+  YES_NO
+  MULTIPLE_CHOICE
+}
+
+enum ApplicationField {
+  RESUME
+  LINKEDIN
+  GITHUB
+  PORTFOLIO
+}
+
 // Auth & Users
 
 model User {
@@ -65,6 +125,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   memberships         Membership[]
   invitesSent         Invite[]                 @relation("InvitedBy")
+  jobsCreated         Job[]                    @relation("JobCreatedBy")
 }
 
 // Candidate-only data (exists only for users with type = CANDIDATE)
@@ -175,13 +236,14 @@ model PasswordResetToken {
 model Organization {
   id        String   @id @default(uuid()) @db.Uuid
   name      String
-  slug      String   @unique // lowercase, URL-safe
+  slug      String   @unique
   logoUrl   String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   members Membership[]
   invites Invite[]
+  jobs    Job[]
 }
 
 model Membership {
@@ -193,6 +255,8 @@ model Membership {
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  jobInterviews JobInterviewer[]
 
   @@unique([userId, organizationId])
   @@index([organizationId])
@@ -216,4 +280,125 @@ model Invite {
   @@index([organizationId])
   @@index([email])
   @@index([invitedById])
+}
+
+model Job {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  createdById    String?   @db.Uuid
+  status         JobStatus @default(DRAFT)
+  slug           String? // public application link, set when published
+
+  // 1. Basics
+  title          String
+  department     Department?
+  location       String? // e.g. "Bengaluru, India"
+  workMode       WorkMode?
+  employmentType EmploymentType?
+  openings       Int             @default(1)
+  salaryMin      Int? // whole units of salaryCurrency, e.g. 3200000
+  salaryMax      Int?
+  salaryCurrency String          @default("$")
+  salaryPeriod   SalaryPeriod    @default(YEAR)
+  closingDate    DateTime?
+
+  // 2. Description (the four tabs)
+  aboutRole        String?
+  responsibilities String? // "What you'll do"
+  lookingFor       String? // "What we're looking for"
+  benefits         String?
+
+  // 3. Requirements (AI screening)
+  minExperienceYears Int?
+
+  // 5. Interview plan
+  interviewDurationMinutes Int?
+  liveCodingEnabled        Boolean @default(false)
+  reminderHoursBefore      Int[]   @default([24, 1]) // hours before the interview
+
+  publishedAt DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy          User?                  @relation("JobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  requirements       JobRequirement[]
+  screeningQuestions JobScreeningQuestion[]
+  candidateFields    JobCandidateField[]
+  interviewers       JobInterviewer[]
+  rubric             JobRubricCriterion[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, status])
+  @@index([createdById])
+}
+
+// 3. Requirements: "React - Must-have (High)", "GraphQL - Nice-to-have (Low)"
+model JobRequirement {
+  id         String                @id @default(uuid()) @db.Uuid
+  jobId      String                @db.Uuid
+  name       String
+  type       RequirementType       @default(MUST_HAVE)
+  importance RequirementImportance @default(MEDIUM)
+  sortOrder  Int                   @default(0)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+// 4. Application: screening questions ("3 questions, 2 required")
+model JobScreeningQuestion {
+  id        String                @id @default(uuid()) @db.Uuid
+  jobId     String                @db.Uuid
+  question  String
+  type      ScreeningQuestionType @default(TEXT)
+  options   String[]              @default([]) // only used for MULTIPLE_CHOICE
+  required  Boolean               @default(false)
+  sortOrder Int                   @default(0)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+// 4. Application: candidate fields ("Resume (required), LinkedIn, GitHub")
+// A row means the field is shown on the form; `required` says if it must be filled.
+model JobCandidateField {
+  id       String           @id @default(uuid()) @db.Uuid
+  jobId    String           @db.Uuid
+  field    ApplicationField
+  required Boolean          @default(false)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, field])
+}
+
+// 5. Interview plan: interviewers (must be members of the job's organization)
+model JobInterviewer {
+  id           String   @id @default(uuid()) @db.Uuid
+  jobId        String   @db.Uuid
+  membershipId String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  job        Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, membershipId])
+  @@index([membershipId])
+}
+
+model JobRubricCriterion {
+  id          String  @id @default(uuid()) @db.Uuid
+  jobId       String  @db.Uuid
+  name        String
+  description String?
+  weight      Int // percent, 1-100
+  sortOrder   Int     @default(0)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
 }

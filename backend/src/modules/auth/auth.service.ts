@@ -71,18 +71,18 @@ export class AuthService {
           expiresAt: new Date(Date.now() + OTP_TTL_MS),
         },
       }),
-    ]);
+    ], { maxWait: 10_000, timeout: 30_000 });
 
     await this.mail.sendOtp(user.email, otp);
   }
 
-  private async issueSession<T extends { id: string; password: string | null }>(
-    user: T,
-  ) {
+  private async issueSession<
+    T extends { id: string; password: string | null },
+  >(user: T, tx?: Prisma.TransactionClient) {
     const accessToken = this.tokenService.generateAccessToken(user.id);
     const refreshToken = this.tokenService.generateRefreshToken(user.id);
 
-    await this.prisma.refreshToken.create({
+    await (tx ?? this.prisma).refreshToken.create({
       data: {
         tokenHash: this.tokenService.hashToken(refreshToken),
         userId: user.id,
@@ -147,14 +147,29 @@ export class AuthService {
         where: { id: user.id },
         data: { emailVerifiedAt: new Date() },
       });
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     return this.issueSession(verifiedUser);
+  }
+
+  // Employers go to the create-organization page until they have one,
+  // then to the dashboard. Candidates go home.
+  async getPostAuthRedirect(user: { id: string; type: string }) {
+    if (user.type !== 'COMPANY') return '/';
+
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId: user.id },
+      select: { id: true },
+    });
+
+    return membership ? '/dashboard' : '/create-organization';
   }
 
   async signup(signupDto: SignupDto) {
     const email = this.normalizeEmail(signupDto.email);
     const hashedPassword = await bcrypt.hash(signupDto.password, 10);
+    // Only accept known values, even if request validation is bypassed
+    const type = signupDto.role === 'COMPANY' ? 'COMPANY' : 'CANDIDATE';
 
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing?.emailVerifiedAt) {
@@ -167,10 +182,10 @@ export class AuthService {
         ? // abandoned unverified signup: let them retry with new details
           await this.prisma.user.update({
             where: { id: existing.id },
-            data: { name: signupDto.name, password: hashedPassword },
+            data: { name: signupDto.name, password: hashedPassword, type },
           })
         : await this.prisma.user.create({
-            data: { name: signupDto.name, email, password: hashedPassword },
+            data: { name: signupDto.name, email, password: hashedPassword, type },
           });
     } catch (error) {
       if (
@@ -221,6 +236,57 @@ export class AuthService {
     });
   }
 
+  async refresh(refreshToken?: string) {
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token required');
+    }
+
+    let payload;
+    try {
+      payload = this.tokenService.verifyRefreshToken(refreshToken);
+    } catch (error) {
+      if (error instanceof jsonwebtoken.JsonWebTokenError) {
+        throw new UnauthorizedException('Invalid or expired refresh token');
+      }
+      throw error;
+    }
+
+    const tokenHash = this.tokenService.hashToken(refreshToken);
+
+    return this.prisma.$transaction(async (tx) => {
+      const record = await tx.refreshToken.findUnique({
+        where: { tokenHash },
+      });
+      if (
+        !record ||
+        record.revokedAt ||
+        record.expiresAt <= new Date() ||
+        record.userId !== payload.sub
+      ) {
+        throw new UnauthorizedException('Invalid or expired refresh token');
+      }
+
+      // Rotate: atomically revoke the presented token before issuing its
+      // replacement, so a replayed refresh token can only be used once.
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: record.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (revoked.count !== 1) {
+        throw new UnauthorizedException('Invalid or expired refresh token');
+      }
+
+      const user = await tx.user.findUnique({
+        where: { id: record.userId },
+      });
+      if (!user) {
+        throw new UnauthorizedException('Invalid or expired refresh token');
+      }
+
+      return this.issueSession(user, tx);
+    }, { maxWait: 10_000, timeout: 30_000 });
+  }
+
   async getCurrentUser(accessToken?: string) {
     if (!accessToken) {
       throw new UnauthorizedException('Authentication required');
@@ -255,7 +321,10 @@ export class AuthService {
     };
 
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user) return generic;
+    if (!user) {
+      this.logger.warn(`Forgot password: no account for ${email}, nothing sent`);
+      return generic;
+    }
 
     const last = await this.prisma.passwordResetOtp.findFirst({
       where: { userId: user.id },
@@ -265,6 +334,12 @@ export class AuthService {
       last &&
       Date.now() - last.createdAt.getTime() < OTP_RESEND_COOLDOWN_MS
     ) {
+      const waitSeconds = Math.ceil(
+        (OTP_RESEND_COOLDOWN_MS - (Date.now() - last.createdAt.getTime())) / 1000,
+      );
+      this.logger.warn(
+        `Forgot password: cooldown active for ${email}, nothing sent (try again in ${waitSeconds}s)`,
+      );
       return generic;
     }
 
@@ -283,13 +358,16 @@ export class AuthService {
           expiresAt: new Date(Date.now() + OTP_TTL_MS),
         },
       }),
-    ]);
+    ], { maxWait: 10_000, timeout: 30_000 });
 
     try {
       await this.mail.sendOtp(email, otp);
     } catch (err) {
-      // Don't surface this to the client, or you reintroduce enumeration
-      this.logger.error(`Failed to send reset OTP to user ${user.id}`, err);
+      // Don't surface this to the client, or you reintroduce enumeration.
+      // MailService already logged the detailed SMTP error.
+      this.logger.error(
+        `Forgot password: reset code for user ${user.id} was created but the email failed to send`,
+      );
     }
 
     return generic;
@@ -346,7 +424,7 @@ export class AuthService {
           },
         });
       },
-      { maxWait: 10_000, timeout: 15_000 },
+      { maxWait: 10_000, timeout: 30_000 },
     );
 
     return { resetToken };
@@ -390,7 +468,7 @@ export class AuthService {
           data: { consumedAt: new Date() },
         });
       },
-      { maxWait: 10_000, timeout: 15_000 },
+      { maxWait: 10_000, timeout: 30_000 },
     );
 
     return { message: 'Password reset successful. Please log in.' };

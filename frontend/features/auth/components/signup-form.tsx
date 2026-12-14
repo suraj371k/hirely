@@ -30,6 +30,7 @@ const SignupForm = () => {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(SignupSchema),
+    defaultValues: { role: "CANDIDATE" },
   });
   const { isPending, mutateAsync } = useSignup();
 
@@ -113,6 +114,26 @@ const SignupForm = () => {
             />
             {errors.email && (
               <p className="text-[11px] text-red-500">{errors.email.message}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label
+              htmlFor="role"
+              className="text-[13px] font-medium text-zinc-900"
+            >
+              I am signing up as
+            </Label>
+            <select
+              id="role"
+              className={`${inputClassName} w-full border px-3 outline-none focus-visible:ring-[3px]`}
+              {...register("role")}
+            >
+              <option value="CANDIDATE">Candidate</option>
+              <option value="COMPANY">Employer</option>
+            </select>
+            {errors.role && (
+              <p className="text-[11px] text-red-500">{errors.role.message}</p>
             )}
           </div>
 

@@ -3,14 +3,26 @@ import HirelyLogo from "@/features/auth/components/hirely-logo";
 import VerifyEmailForm from "@/features/auth/components/verify-email-form";
 import { Suspense } from "react";
 
-export default async function VerifyEmailPage({
+type VerifyEmailSearchParams = Promise<{ email?: string | string[] }>;
+
+// searchParams is request-time data, so it is read here, inside <Suspense>,
+// instead of at the top level of the page.
+async function VerifyEmailContent({
   searchParams,
 }: {
-  searchParams: Promise<{ email?: string | string[] }>;
+  searchParams: VerifyEmailSearchParams;
 }) {
   const { email: emailParam } = await searchParams;
   const email = typeof emailParam === "string" ? emailParam : undefined;
 
+  return <VerifyEmailForm email={email} />;
+}
+
+export default function VerifyEmailPage({
+  searchParams,
+}: {
+  searchParams: VerifyEmailSearchParams;
+}) {
   return (
     <div className="flex min-h-svh flex-col bg-white">
       <header className="px-5 py-4 sm:px-6 sm:py-5">
@@ -18,8 +30,10 @@ export default async function VerifyEmailPage({
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-8 sm:py-10">
-        <Suspense fallback={<p>loading...</p>}>
-          <VerifyEmailForm email={email} />
+        <Suspense
+          fallback={<p className="text-[13px] text-zinc-500">Loading...</p>}
+        >
+          <VerifyEmailContent searchParams={searchParams} />
         </Suspense>
       </main>
 
