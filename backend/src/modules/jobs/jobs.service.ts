@@ -11,6 +11,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { CreateJobDto } from './dto/create-job.dto.js';
 import { UpdateJobDto } from './dto/update-job.dto.js';
 import { ListJobsQueryDto } from './dto/list-jobs-query.dto.js';
+import { PublicJobsQueryDto } from './dto/public-jobs-query.dto.js';
 
 const MAX_SLUG_ATTEMPTS = 5;
 const DEFAULT_PAGE_SIZE = 20;
@@ -377,8 +378,6 @@ export class JobsService {
         : {}),
     };
 
-    // No transaction needed for a read: running both in parallel also avoids
-    // the 5s transaction timeout when the DB is cold/slow to wake.
     const [items, total] = await Promise.all([
       this.prisma.job.findMany({
         where,
@@ -506,5 +505,219 @@ export class JobsService {
       data: { status: 'CLOSED', closedAt: new Date() },
     });
     return this.getOne(userId, id);
+  }
+
+  // ───────────── public (candidates, no auth) ─────────────
+  // Explicit allowlists only: never expose rubric, interviewers,
+  // createdById, readiness, or org internals to the public board.
+
+  private async publicOpenWhere(
+    query: PublicJobsQueryDto,
+  ): Promise<Prisma.JobWhereInput> {
+    const search = query.search?.trim();
+    const location = query.location?.trim();
+
+    return {
+      // Candidates only ever see live jobs that have not passed closing date
+      status: 'PUBLISHED',
+      OR: [{ closingDate: null }, { closingDate: { gt: new Date() } }],
+      ...(query.organizationId ? { organizationId: query.organizationId } : {}),
+      ...(query.department ? { department: query.department } : {}),
+      ...(query.workMode ? { workMode: query.workMode } : {}),
+      ...(query.employmentType ? { employmentType: query.employmentType } : {}),
+      ...(location
+        ? { location: { contains: location, mode: 'insensitive' as const } }
+        : {}),
+      ...(search
+        ? {
+            AND: [
+              {
+                OR: [
+                  { title: { contains: search, mode: 'insensitive' as const } },
+                  { location: { contains: search, mode: 'insensitive' as const } },
+                  {
+                    organization: {
+                      name: { contains: search, mode: 'insensitive' as const },
+                    },
+                  },
+                ],
+              },
+            ],
+          }
+        : {}),
+    };
+  }
+
+  async publicList(query: PublicJobsQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const where = await this.publicOpenWhere(query);
+
+    const [items, total] = await Promise.all([
+      this.prisma.job.findMany({
+        where,
+        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          department: true,
+          location: true,
+          workMode: true,
+          employmentType: true,
+          openings: true,
+          salaryMin: true,
+          salaryMax: true,
+          salaryCurrency: true,
+          salaryPeriod: true,
+          closingDate: true,
+          minExperienceYears: true,
+          publishedAt: true,
+          organization: { select: { name: true, slug: true, logoUrl: true } },
+          requirements: {
+            orderBy: { sortOrder: 'asc' },
+            select: { name: true },
+          },
+        },
+      }),
+      this.prisma.job.count({ where }),
+    ]);
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  async publicBySlug(slug: string) {
+    const job = await this.prisma.job.findFirst({
+      where: {
+        slug,
+        status: 'PUBLISHED',
+        OR: [{ closingDate: null }, { closingDate: { gt: new Date() } }],
+      },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        department: true,
+        location: true,
+        workMode: true,
+        employmentType: true,
+        openings: true,
+        salaryMin: true,
+        salaryMax: true,
+        salaryCurrency: true,
+        salaryPeriod: true,
+        closingDate: true,
+        aboutRole: true,
+        responsibilities: true,
+        lookingFor: true,
+        benefits: true,
+        minExperienceYears: true,
+        publishedAt: true,
+        organization: { select: { name: true, slug: true, logoUrl: true } },
+        requirements: {
+          orderBy: { sortOrder: 'asc' },
+          select: { name: true, type: true, importance: true },
+        },
+        screeningQuestions: {
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            id: true,
+            question: true,
+            type: true,
+            options: true,
+            required: true,
+          },
+        },
+        candidateFields: {
+          select: { field: true, required: true },
+        },
+      },
+    });
+
+    if (!job) throw new NotFoundException('Job not found');
+
+    return { job };
+  }
+
+  async publicFacets() {
+    const where: Prisma.JobWhereInput = {
+      status: 'PUBLISHED',
+      OR: [{ closingDate: null }, { closingDate: { gt: new Date() } }],
+    };
+
+    const [departmentRows, locationRows, workModeRows, employmentRows, orgRows] =
+      await Promise.all([
+        this.prisma.job.groupBy({
+          by: ['department'],
+          where,
+          _count: { _all: true },
+        }),
+        this.prisma.job.groupBy({
+          by: ['location'],
+          where,
+          _count: { _all: true },
+        }),
+        this.prisma.job.groupBy({
+          by: ['workMode'],
+          where,
+          _count: { _all: true },
+        }),
+        this.prisma.job.groupBy({
+          by: ['employmentType'],
+          where,
+          _count: { _all: true },
+        }),
+        this.prisma.job.groupBy({
+          by: ['organizationId'],
+          where,
+          _count: { _all: true },
+        }),
+      ]);
+
+    const orgIds = orgRows.map((r) => r.organizationId);
+    const orgs = orgIds.length
+      ? await this.prisma.organization.findMany({
+          where: { id: { in: orgIds } },
+          select: { id: true, name: true, slug: true, logoUrl: true },
+        })
+      : [];
+
+    const countByOrg = new Map(
+      orgRows.map((r) => [r.organizationId, r._count._all]),
+    );
+
+    return {
+      departments: departmentRows
+        .filter((r) => r.department != null)
+        .map((r) => ({
+          value: r.department,
+          count: r._count._all,
+        })),
+      locations: locationRows
+        .filter((r) => r.location != null && r.location.trim() !== '')
+        .map((r) => ({ value: r.location as string, count: r._count._all }))
+        .sort((a, b) => a.value.localeCompare(b.value)),
+      workModes: workModeRows
+        .filter((r) => r.workMode != null)
+        .map((r) => ({ value: r.workMode, count: r._count._all })),
+      employmentTypes: employmentRows
+        .filter((r) => r.employmentType != null)
+        .map((r) => ({
+          value: r.employmentType,
+          count: r._count._all,
+        })),
+      organizations: orgs.map((org) => ({
+        ...org,
+        count: countByOrg.get(org.id) ?? 0,
+      })),
+    };
   }
 }

@@ -162,7 +162,7 @@ export class AuthService {
       select: { id: true },
     });
 
-    return membership ? '/dashboard' : '/create-organization';
+    return membership ? '/admin/dashboard' : '/create-organization';
   }
 
   async signup(signupDto: SignupDto) {

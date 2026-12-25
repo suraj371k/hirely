@@ -7,6 +7,7 @@ import { UsageModule } from './modules/usage/usage.module.js';
 import { InterviewModule } from './modules/interview/interview.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
+import { ApplyModule } from './modules/apply/apply.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './modules/health/health.module.js';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -20,6 +21,7 @@ import { APP_GUARD } from '@nestjs/core';
     UsageModule,
     InterviewModule,
     JobsModule,
+    ApplyModule,
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot({
       throttlers: [

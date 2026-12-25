@@ -103,6 +103,22 @@ enum ApplicationField {
   PORTFOLIO
 }
 
+enum Experience {
+  ZERO_TO_ONE_YEAR
+  ONE_TO_THREE_YEAR
+  THREE_TO_FIVE_YEAR
+  FIVE_TO_SEVEN_YEAR
+  SEVEN_PLUS
+}
+
+enum NoticePeriod {
+  IMMEDIATE
+  FIFTEEN_DAYS
+  THIRTY_DAYS
+  SIXTY_DAYS
+  NINETY_DAYS
+}
+
 // Auth & Users
 
 model User {
@@ -126,6 +142,7 @@ model User {
   memberships         Membership[]
   invitesSent         Invite[]                 @relation("InvitedBy")
   jobsCreated         Job[]                    @relation("JobCreatedBy")
+  applies             Apply[]
 }
 
 // Candidate-only data (exists only for users with type = CANDIDATE)
@@ -157,6 +174,7 @@ model CandidateLink {
   createdAt DateTime @default(now())
 
   profile CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  applies Apply[]
 
   @@unique([profileId, type])
 }
@@ -172,7 +190,8 @@ model Resume {
   deletedAt  DateTime? // soft delete so past applications keep their resume
   createdAt  DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applies Apply[]
 
   @@index([userId])
 }
@@ -328,6 +347,7 @@ model Job {
   candidateFields    JobCandidateField[]
   interviewers       JobInterviewer[]
   rubric             JobRubricCriterion[]
+  applies            Apply[]
 
   @@unique([organizationId, slug])
   @@index([organizationId, status])
@@ -358,7 +378,8 @@ model JobScreeningQuestion {
   required  Boolean               @default(false)
   sortOrder Int                   @default(0)
 
-  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  job     Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  answers ApplyAnswer[]
 
   @@index([jobId])
 }
@@ -401,4 +422,48 @@ model JobRubricCriterion {
   job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@index([jobId])
+}
+
+model Apply {
+  id              String       @id @default(uuid()) @db.Uuid
+  resumeId        String?      @db.Uuid
+  userId          String       @db.Uuid
+  jobId           String       @db.Uuid
+  candidateLinkId String?      @db.Uuid
+  savedResume     String?
+  phone           String
+  location        String
+  experience      Experience
+  noticePeriod    NoticePeriod
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resume        Resume?        @relation(fields: [resumeId], references: [id], onDelete: NoAction)
+  job           Job            @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidateLink CandidateLink? @relation(fields: [candidateLinkId], references: [id], onDelete: SetNull)
+  createdAt     DateTime       @default(now())
+  answers       ApplyAnswer[]
+
+  @@unique([userId, jobId])
+  @@index([jobId])
+  @@index([resumeId])
+}
+
+// A candidate's answer to one of the job's screening questions.
+// `question` is a copy of the question text made at apply time, and questionId
+// is cleared (SetNull) if the employer later deletes or replaces the question,
+// so the answer is never lost or left without its question.
+// answer: free text for TEXT, "yes"/"no" for YES_NO, the chosen option for MULTIPLE_CHOICE.
+model ApplyAnswer {
+  id         String   @id @default(uuid()) @db.Uuid
+  applyId    String   @db.Uuid
+  questionId String?  @db.Uuid
+  question   String
+  answer     String
+  createdAt  DateTime @default(now())
+
+  apply             Apply                 @relation(fields: [applyId], references: [id], onDelete: Cascade)
+  screeningQuestion JobScreeningQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+
+  @@unique([applyId, questionId])
+  @@index([questionId])
 }
