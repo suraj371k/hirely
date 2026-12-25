@@ -48,7 +48,29 @@ export const listJobs = async (
   return res.data;
 };
 
-// Backend errors come back as { message: string | string[] | { message, readiness } }
+// Extracts "missing" labels from a publish-readiness 400 response, e.g.
+// { message: { message: "Job is not ready to publish", readiness: { sections: { interviewPlan: { ready: false, missing: ["At least one interviewer"] } } } } }
+export function getReadinessMissing(error: unknown): string[] {
+  if (!isAxiosError(error)) return [];
+  const payload = error.response?.data?.message;
+  if (!payload || typeof payload !== "object") return [];
+  const readiness = (
+    payload as { readiness?: { sections?: Record<string, { missing?: unknown }> } }
+  ).readiness;
+  const sections = readiness?.sections;
+  if (!sections) return [];
+
+  const missing: string[] = [];
+  for (const section of Object.values(sections)) {
+    if (Array.isArray(section?.missing)) {
+      for (const item of section.missing) {
+        if (typeof item === "string" && item.trim()) missing.push(item);
+      }
+    }
+  }
+  return missing;
+}
+
 export function getApiErrorMessage(error: unknown): string {
   if (isAxiosError(error)) {
     const message = error.response?.data?.message;

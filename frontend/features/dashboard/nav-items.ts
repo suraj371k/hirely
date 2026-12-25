@@ -15,11 +15,11 @@ export type NavItem = {
 };
 
 export const navItems: NavItem[] = [
-  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { title: "Jobs", href: "/jobs", icon: Briefcase },
-  { title: "Interviews", href: "/interviews", icon: CalendarDays },
-  { title: "Team", href: "/team", icon: Users },
-  { title: "Settings", href: "/settings", icon: Settings },
+  { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { title: "Jobs", href: "/admin/jobs", icon: Briefcase },
+  { title: "Interviews", href: "/admin/interviews", icon: CalendarDays },
+  { title: "Team", href: "/admin/team", icon: Users },
+  { title: "Settings", href: "/admin/settings", icon: Settings },
   { title: "Help", href: "/help", icon: CircleHelp },
 ];
 

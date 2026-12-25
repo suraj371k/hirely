@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Rocket,
   Search,
   Trash2,
   X,
@@ -32,8 +33,8 @@ import {
   type JobStatus,
 } from "../constants";
 import { formatDate } from "../format";
-import { getApiErrorMessage } from "../api";
-import { useCloseJob, useDeleteJob, useJobs } from "../hooks";
+import { getApiErrorMessage, getReadinessMissing } from "../api";
+import { useCloseJob, useDeleteJob, useJobs, usePublishJob } from "../hooks";
 import type { JobListItem } from "../types";
 import { Select, TextInput } from "./form-ui";
 
@@ -70,12 +71,14 @@ function getInitials(name: string) {
 function JobRow({
   job,
   ownerName,
+  onPublish,
   onClose,
   onDelete,
   busy,
 }: {
   job: JobListItem;
   ownerName?: string;
+  onPublish: (job: JobListItem) => void;
   onClose: (job: JobListItem) => void;
   onDelete: (job: JobListItem) => void;
   busy: boolean;
@@ -91,7 +94,7 @@ function JobRow({
     <tr className="transition-colors hover:bg-zinc-50/70">
       <td className="px-4 py-3.5">
         <Link
-          href={`/jobs/${job.id}/edit`}
+          href={`/admin/jobs/${job.id}/edit`}
           className="block truncate text-[13px] font-semibold text-zinc-950 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-blue-600/20"
         >
           {job.title}
@@ -149,11 +152,17 @@ function JobRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem asChild>
-              <Link href={`/jobs/${job.id}/edit`}>
+              <Link href={`/admin/jobs/${job.id}/edit`}>
                 <Pencil className="size-3.5" />
                 {job.status === "DRAFT" ? "Continue editing" : "Edit job"}
               </Link>
             </DropdownMenuItem>
+            {job.status === "DRAFT" && (
+              <DropdownMenuItem onSelect={() => onPublish(job)}>
+                <Rocket className="size-3.5" />
+                Publish job
+              </DropdownMenuItem>
+            )}
             {job.status === "PUBLISHED" && (
               <DropdownMenuItem onSelect={() => onClose(job)}>
                 <X className="size-3.5" />
@@ -242,9 +251,11 @@ export default function JobsList() {
     return map;
   }, [members]);
 
+  const publishJob = usePublishJob();
   const closeJob = useCloseJob();
   const deleteJob = useDeleteJob();
-  const busy = closeJob.isPending || deleteJob.isPending;
+  const busy =
+    publishJob.isPending || closeJob.isPending || deleteJob.isPending;
 
   function resetPage() {
     setPage(1);
@@ -262,6 +273,20 @@ export default function JobsList() {
   const hasFilters = Boolean(
     search || department || location || ownerId,
   );
+
+  async function handlePublish(job: JobListItem) {
+    setActionError(null);
+    try {
+      await publishJob.mutateAsync(job.id);
+    } catch (err) {
+      const missing = getReadinessMissing(err);
+      setActionError(
+        missing.length > 0
+          ? `Can't publish "${job.title}" yet — missing: ${missing.join(", ")}. Open the job to complete it.`
+          : getApiErrorMessage(err),
+      );
+    }
+  }
 
   async function handleClose(job: JobListItem) {
     setActionError(null);
@@ -304,7 +329,7 @@ export default function JobsList() {
           asChild
           className="h-9 rounded-md bg-[#2563EB] px-4 text-[13px] font-medium text-white shadow-none hover:bg-[#1D4ED8]"
         >
-          <Link href="/jobs/new">
+          <Link href="/admin/jobs/new">
             <Plus />
             Create job
           </Link>
@@ -483,7 +508,7 @@ export default function JobsList() {
                 asChild
                 className="h-9 rounded-md bg-[#2563EB] px-4 text-[13px] font-medium text-white shadow-none hover:bg-[#1D4ED8]"
               >
-                <Link href="/jobs/new">
+                <Link href="/admin/jobs/new">
                   <Plus />
                   Create your first job
                 </Link>
@@ -527,6 +552,7 @@ export default function JobsList() {
                         ? ownerNameByUserId.get(job.createdById)
                         : undefined
                     }
+                    onPublish={handlePublish}
                     onClose={handleClose}
                     onDelete={handleDelete}
                     busy={busy}

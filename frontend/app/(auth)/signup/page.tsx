@@ -2,6 +2,7 @@ import AuthFooter from "@/features/auth/components/auth-footer";
 import HirelyLogo from "@/features/auth/components/hirely-logo";
 import SignupForm from "@/features/auth/components/signup-form";
 
+// Candidate signup
 export default function SignupPage() {
   return (
     <div className="flex min-h-svh flex-col bg-white">
@@ -10,11 +11,11 @@ export default function SignupPage() {
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-8 sm:py-10">
-        <SignupForm />
+        <SignupForm role="CANDIDATE" />
       </main>
 
       <div className="px-4 pb-6">
-        <AuthFooter />
+        <AuthFooter variant="signup" />
       </div>
     </div>
   );

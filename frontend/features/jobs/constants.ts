@@ -149,4 +149,4 @@ export const STEP_ORDER: StepKey[] = [
 ];
 
 // Where "Back" / "Save and exit" / after-publish go.
-export const JOBS_HOME_HREF = "/jobs";
+export const JOBS_HOME_HREF = "/admin/jobs";

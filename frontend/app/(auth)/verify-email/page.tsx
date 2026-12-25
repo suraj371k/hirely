@@ -3,7 +3,10 @@ import HirelyLogo from "@/features/auth/components/hirely-logo";
 import VerifyEmailForm from "@/features/auth/components/verify-email-form";
 import { Suspense } from "react";
 
-type VerifyEmailSearchParams = Promise<{ email?: string | string[] }>;
+type VerifyEmailSearchParams = Promise<{
+  email?: string | string[];
+  role?: string | string[];
+}>;
 
 // searchParams is request-time data, so it is read here, inside <Suspense>,
 // instead of at the top level of the page.
@@ -12,10 +15,11 @@ async function VerifyEmailContent({
 }: {
   searchParams: VerifyEmailSearchParams;
 }) {
-  const { email: emailParam } = await searchParams;
+  const { email: emailParam, role: roleParam } = await searchParams;
   const email = typeof emailParam === "string" ? emailParam : undefined;
+  const signupHref = roleParam === "company" ? "/signup/company" : "/signup";
 
-  return <VerifyEmailForm email={email} />;
+  return <VerifyEmailForm email={email} signupHref={signupHref} />;
 }
 
 export default function VerifyEmailPage({

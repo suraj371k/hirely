@@ -320,7 +320,7 @@ export default function ReviewStep({
             asChild
             className="h-9 rounded-md bg-[#2563EB] px-5 text-[13px] font-medium text-white shadow-none hover:bg-[#1D4ED8]"
           >
-            <Link href="/jobs">View jobs</Link>
+            <Link href="/admin/jobs">View jobs</Link>
           </Button>
         ) : (
           <Button

@@ -1,4 +1,4 @@
-﻿import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import {
   createOrganization,
@@ -9,7 +9,7 @@ import {
 const organizationKey = ["organization", "me"];
 
 // Where to go once the user has an organization.
-const AFTER_ORGANIZATION_REDIRECT = "/dashboard";
+const AFTER_ORGANIZATION_REDIRECT = "/admin/dashboard";
 
 export function useMyOrganization() {
   return useQuery({

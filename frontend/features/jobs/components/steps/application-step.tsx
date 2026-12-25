@@ -75,7 +75,7 @@ export default function ApplicationStep({ errors }: { errors: StepErrors }) {
                     </Select>
                   </div>
 
-                  <label className="flex items-center gap-2 text-[12px] font-medium text-zinc-700">
+                  <span className="flex items-center gap-2 text-[12px] font-medium text-zinc-700">
                     <Switch
                       checked={watch(`screeningQuestions.${index}.required`)}
                       onChange={(checked) =>
@@ -86,7 +86,7 @@ export default function ApplicationStep({ errors }: { errors: StepErrors }) {
                       label={`Question ${index + 1} required`}
                     />
                     Required
-                  </label>
+                  </span>
 
                   <Button
                     type="button"
@@ -169,7 +169,7 @@ export default function ApplicationStep({ errors }: { errors: StepErrors }) {
               </span>
 
               {row.enabled && (
-                <label className="ml-auto flex items-center gap-2 text-[12px] text-zinc-600">
+                <span className="ml-auto flex items-center gap-2 text-[12px] text-zinc-600">
                   <Checkbox
                     checked={row.required}
                     onCheckedChange={(checked) =>
@@ -182,7 +182,7 @@ export default function ApplicationStep({ errors }: { errors: StepErrors }) {
                     aria-label={`${APPLICATION_FIELD_LABELS[row.field]} required`}
                   />
                   Required
-                </label>
+                </span>
               )}
             </li>
           ))}

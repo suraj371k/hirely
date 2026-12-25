@@ -70,7 +70,7 @@ export default function DashboardTopbar({
           asChild
           className="h-8 rounded-md bg-[#2563EB] px-3 text-[12px] font-medium text-white shadow-none hover:bg-[#1D4ED8]"
         >
-          <Link href="/jobs/new">
+          <Link href="/admin/jobs/new">
             <Plus />
             Create job
           </Link>

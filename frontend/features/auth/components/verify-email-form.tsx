@@ -27,7 +27,13 @@ function useCountdown(seconds: number) {
   return { remaining, restart: () => setRemaining(seconds) };
 }
 
-export default function VerifyEmailForm({ email }: { email?: string }) {
+export default function VerifyEmailForm({
+  email,
+  signupHref = "/signup",
+}: {
+  email?: string;
+  signupHref?: string;
+}) {
   const {
     control,
     handleSubmit,
@@ -79,7 +85,7 @@ export default function VerifyEmailForm({ email }: { email?: string }) {
           <p className="text-[12px] leading-relaxed text-zinc-500">
             We couldn&apos;t tell which email to verify.{" "}
             <Link
-              href="/signup"
+              href={signupHref}
               className="font-medium text-blue-600 hover:text-blue-700"
             >
               Go back to sign up
@@ -107,7 +113,7 @@ export default function VerifyEmailForm({ email }: { email?: string }) {
             <br />
             <span className="font-medium text-zinc-900">{email}</span>.{" "}
             <Link
-              href="/signup"
+              href={signupHref}
               className="font-medium text-blue-600 hover:text-blue-700"
             >
               Change email

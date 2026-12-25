@@ -6,31 +6,40 @@ const footerLinks = [
   { label: "Help", href: "/help" },
 ];
 
+const linkClassName =
+  "font-medium text-zinc-800 underline underline-offset-2 hover:text-zinc-950";
+
 export default function AuthFooter({
   variant = "signup",
   showPrompt = true,
 }: {
-  variant?: "signup" | "login";
+  // signup: candidate signup page, company-signup: company signup page
+  variant?: "signup" | "company-signup" | "login";
   showPrompt?: boolean;
 }) {
   const prompt =
     variant === "login" ? (
       <>
         New here?{" "}
-        <Link
-          href="/signup"
-          className="font-medium text-zinc-800 underline underline-offset-2 hover:text-zinc-950"
-        >
-          Create an account
+        <Link href="/signup" className={linkClassName}>
+          Create a candidate account
+        </Link>{" "}
+        or{" "}
+        <Link href="/signup/company" className={linkClassName}>
+          a company account
+        </Link>
+      </>
+    ) : variant === "company-signup" ? (
+      <>
+        Looking for a job?{" "}
+        <Link href="/signup" className={linkClassName}>
+          Create a candidate account
         </Link>
       </>
     ) : (
       <>
         Hiring for a company?{" "}
-        <Link
-          href="/signup/company"
-          className="font-medium text-zinc-800 underline underline-offset-2 hover:text-zinc-950"
-        >
+        <Link href="/signup/company" className={linkClassName}>
           Create a company account
         </Link>
       </>

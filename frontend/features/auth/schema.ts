@@ -9,6 +9,12 @@ export const SignupSchema = z.object({
 });
 
 export type SignupInput = z.infer<typeof SignupSchema>;
+export type SignupRole = SignupInput["role"];
+
+// What the user fills in on the signup pages. The role is not a form field:
+// /signup always sends CANDIDATE and /signup/company always sends COMPANY.
+export const SignupFormSchema = SignupSchema.omit({ role: true });
+export type SignupFormInput = z.infer<typeof SignupFormSchema>;
 
 // login schema
 export const LoginSchema = z.object({

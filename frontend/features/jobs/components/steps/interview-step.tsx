@@ -127,8 +127,12 @@ export default function InterviewStep({ errors }: { errors: StepErrors }) {
               );
               return (
                 <li key={member.membershipId}>
-                  <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                  <label
+                    htmlFor={`interviewer-${member.membershipId}`}
+                    className="flex cursor-pointer items-center gap-3 px-3 py-2.5"
+                  >
                     <Checkbox
+                      id={`interviewer-${member.membershipId}`}
                       checked={checked}
                       onCheckedChange={() =>
                         setValue(

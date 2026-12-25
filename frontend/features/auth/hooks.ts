@@ -25,9 +25,13 @@ export function useSignup() {
   const router = useRouter();
   return useMutation({
     mutationFn: signup,
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: authKey });
-      router.push(`/verify-email?email=${encodeURIComponent(data.email)}`);
+      // role=company lets the verify page link back to the company signup
+      const roleParam = variables.role === "COMPANY" ? "&role=company" : "";
+      router.push(
+        `/verify-email?email=${encodeURIComponent(data.email)}${roleParam}`,
+      );
     },
   });
 }

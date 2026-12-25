@@ -14,30 +14,57 @@ import { Label } from "@/components/ui/label";
 import AuthHeader from "./auth-header";
 import GoogleIcon from "./google-icon";
 import { passwordStrength } from "../utils/utils";
-import { SignupInput, SignupSchema } from "../schema";
+import { SignupFormInput, SignupFormSchema, type SignupRole } from "../schema";
 import { useSignup } from "../hooks";
 
 const inputClassName =
   "h-9 rounded-md border-zinc-300 bg-white text-[13px] text-zinc-900 shadow-none placeholder:text-zinc-400 focus-visible:border-blue-600 focus-visible:ring-blue-600/15";
 
-const SignupForm = () => {
+const COPY: Record<
+  SignupRole,
+  {
+    heading: string;
+    paragraph: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    submitLabel: string;
+  }
+> = {
+  CANDIDATE: {
+    heading: "Create your account",
+    paragraph: "Apply to jobs and track every application in one place.",
+    emailLabel: "Email",
+    emailPlaceholder: "rohan.kulkarni@gmail.com",
+    submitLabel: "Create Account",
+  },
+  COMPANY: {
+    heading: "Create your company account",
+    paragraph:
+      "Post jobs, screen candidates and run interviews with your team.",
+    emailLabel: "Work email",
+    emailPlaceholder: "you@company.com",
+    submitLabel: "Create Company Account",
+  },
+};
+
+const SignupForm = ({ role }: { role: SignupRole }) => {
   const [showPassword, setShowPassword] = useState(false);
+  const copy = COPY[role];
 
   const {
     register,
     handleSubmit,
     watch,
     formState: { errors },
-  } = useForm({
-    resolver: zodResolver(SignupSchema),
-    defaultValues: { role: "CANDIDATE" },
+  } = useForm<SignupFormInput>({
+    resolver: zodResolver(SignupFormSchema),
   });
   const { isPending, mutateAsync } = useSignup();
 
   const password = watch("password") ?? "";
 
-  const onSubmit: SubmitHandler<SignupInput> = async (values) => {
-    await mutateAsync(values);
+  const onSubmit: SubmitHandler<SignupFormInput> = async (values) => {
+    await mutateAsync({ ...values, role });
   };
 
   const strength = useMemo(() => passwordStrength(password), [password]);
@@ -53,10 +80,7 @@ const SignupForm = () => {
     <div className="w-full max-w-88 space-y-5">
       {/* <ApplyingToBanner /> */}
 
-      <AuthHeader
-        heading="Create your account"
-        paragraph="Apply to jobs and track every application in one place."
-      />
+      <AuthHeader heading={copy.heading} paragraph={copy.paragraph} />
 
       <div className="space-y-4">
         <Button
@@ -101,39 +125,19 @@ const SignupForm = () => {
               htmlFor="email"
               className="text-[13px] font-medium text-zinc-900"
             >
-              Email
+              {copy.emailLabel}
             </Label>
             <Input
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="rohan.kulkarni@gmail.com"
+              placeholder={copy.emailPlaceholder}
               className={inputClassName}
               required
               {...register("email")}
             />
             {errors.email && (
               <p className="text-[11px] text-red-500">{errors.email.message}</p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="role"
-              className="text-[13px] font-medium text-zinc-900"
-            >
-              I am signing up as
-            </Label>
-            <select
-              id="role"
-              className={`${inputClassName} w-full border px-3 outline-none focus-visible:ring-[3px]`}
-              {...register("role")}
-            >
-              <option value="CANDIDATE">Candidate</option>
-              <option value="COMPANY">Employer</option>
-            </select>
-            {errors.role && (
-              <p className="text-[11px] text-red-500">{errors.role.message}</p>
             )}
           </div>
 
@@ -225,7 +229,7 @@ const SignupForm = () => {
             disabled={isPending}
             className="h-10 w-full rounded-md bg-[#2563EB] text-[13px] font-medium text-white shadow-none hover:bg-[#1D4ED8]"
           >
-            Create Account
+            {copy.submitLabel}
           </Button>
         </form>
 
