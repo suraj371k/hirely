@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,6 +14,7 @@ import { usePublicJob } from "@/features/jobs/public-hooks";
 import { WORK_MODE_LABELS } from "@/features/jobs/constants";
 import { APPLY_STEPS, FALLBACK_JOB } from "../constants";
 import { useApplyToJob } from "../hook";
+import { uploadResume } from "../resume-api";
 import {
   ApplySchema,
   DETAILS_FIELDS,
@@ -67,21 +68,28 @@ export default function ApplyFlow() {
     defaultValues: createApplyDefaults(),
   });
 
-  // UI-only upload: show progress, then keep the file in local state.
-  useEffect(() => {
-    if (!uploading) return;
-    if (uploading.progress >= 100) {
-      setResume({ name: uploading.name, size: uploading.size });
+  // Real upload to Cloudinary via the backend; progress comes from axios.
+  async function handleFileSelected(file: File) {
+    setResume(null);
+    setResumeError(null);
+    setUploading({ name: file.name, size: file.size, progress: 0 });
+    try {
+      const uploaded = await uploadResume(file, (percent) => {
+        setUploading((prev) =>
+          prev ? { ...prev, progress: Math.max(prev.progress, percent) } : prev,
+        );
+      });
+      setResume({
+        id: uploaded.id,
+        name: uploaded.fileName,
+        size: uploaded.sizeBytes,
+      });
+    } catch (err) {
+      setResumeError(getErrorMessage(err));
+    } finally {
       setUploading(null);
-      return;
     }
-    const timer = setTimeout(() => {
-      setUploading((prev) =>
-        prev ? { ...prev, progress: Math.min(100, prev.progress + 12) } : prev,
-      );
-    }, 110);
-    return () => clearTimeout(timer);
-  }, [uploading]);
+  }
 
   const job: JobSummary = useMemo(() => {
     const detail = jobData?.job;
@@ -153,6 +161,7 @@ export default function ApplyFlow() {
     const values = methods.getValues();
     submitApplication(
       {
+        ...(resume?.id ? { resumeId: resume.id } : {}),
         phone: values.phone,
         location: values.location,
         experience: values.experience,
@@ -226,9 +235,15 @@ export default function ApplyFlow() {
                 uploading={uploading}
                 error={resumeError}
                 onFileSelected={(file) => {
-                  setResume(null);
-                  setUploading({ name: file.name, size: file.size, progress: 0 });
+                  void handleFileSelected(file);
                 }}
+                onSelectSaved={(saved) =>
+                  setResume({
+                    id: saved.id,
+                    name: saved.fileName,
+                    size: saved.sizeBytes,
+                  })
+                }
                 onRemove={() => {
                   setResume(null);
                   setResumeError(null);

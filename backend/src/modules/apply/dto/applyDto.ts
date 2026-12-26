@@ -10,10 +10,7 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import {
-  Experience,
-  NoticePeriod,
-} from '../../../generated/prisma/client.js';
+import { Experience, NoticePeriod } from '../../../generated/prisma/client.js';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -22,8 +19,6 @@ export class ApplyAnswerDto {
   @IsUUID()
   questionId: string;
 
-  // Free text, "yes"/"no", or the chosen option, depending on the question type.
-  // Required/format rules per question are checked in ApplyService.
   @Transform(trim)
   @IsString()
   @MaxLength(2000)
@@ -31,6 +26,11 @@ export class ApplyAnswerDto {
 }
 
 export class ApplyDto {
+  // Resume uploaded earlier via POST /resumes/upload (must belong to caller)
+  @IsOptional()
+  @IsUUID()
+  resumeId?: string;
+
   @Transform(trim)
   @IsString()
   @Length(5, 20)

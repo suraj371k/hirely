@@ -12,7 +12,6 @@ import { ApplyDto } from './dto/applyDto.js';
 export class ApplyController {
   constructor(private readonly applyService: ApplyService) {}
 
-  // POST /jobs/:slug/apply: a logged-in candidate applies to a published job
   @Post(':slug/apply')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   apply(

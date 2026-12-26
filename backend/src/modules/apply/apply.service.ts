@@ -32,7 +32,6 @@ export class ApplyService {
       throw new ForbiddenException('Only candidate accounts can apply to jobs');
     }
 
-    // Same visibility rule as the public job page: published and not past its closing date
     const job = await this.prisma.job.findFirst({
       where: {
         slug,
@@ -62,11 +61,28 @@ export class ApplyService {
       dto.answers ?? [],
     );
 
+    // Resume must exist, belong to the caller, and not be deleted.
+    // savedResume snapshots the storage key so the application keeps its
+    // own copy even if the candidate later deletes/replaces the Resume row.
+    let savedResumeKey: string | null = null;
+    if (dto.resumeId) {
+      const resume = await this.prisma.resume.findFirst({
+        where: { id: dto.resumeId, userId, deletedAt: null },
+        select: { storageKey: true },
+      });
+      if (!resume) {
+        throw new BadRequestException('Resume not found. Please upload it again.');
+      }
+      savedResumeKey = resume.storageKey;
+    }
+
     try {
       const application = await this.prisma.apply.create({
         data: {
           userId,
           jobId: job.id,
+          ...(dto.resumeId ? { resumeId: dto.resumeId } : {}),
+          savedResume: savedResumeKey,
           phone: dto.phone,
           location: dto.location,
           experience: dto.experience,

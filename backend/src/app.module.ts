@@ -10,6 +10,8 @@ import { JobsModule } from './modules/jobs/jobs.module.js';
 import { ApplyModule } from './modules/apply/apply.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { HealthModule } from './modules/health/health.module.js';
+import { ResumesModule } from './modules/resumes/resumes.module.js';
+import { CloudinaryModule } from './config/cloudinary.module.js';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 
@@ -22,6 +24,8 @@ import { APP_GUARD } from '@nestjs/core';
     InterviewModule,
     JobsModule,
     ApplyModule,
+    ResumesModule,
+    CloudinaryModule,
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot({
       throttlers: [

@@ -1,6 +1,7 @@
 import { apiClient } from "@/lib/apiClient";
 
 export type ApplyPayload = {
+  resumeId?: string;
   phone: string;
   location: string;
   experience: string;

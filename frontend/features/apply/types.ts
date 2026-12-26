@@ -6,6 +6,7 @@ export type ApplyStep = {
 };
 
 export type ResumeFile = {
+  id: string;
   name: string;
   size: number;
 };
